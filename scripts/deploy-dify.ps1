@@ -1,6 +1,8 @@
 # Dify 部署脚本 (Windows)
 $ErrorActionPreference = "Stop"
 
+$OriginalLocation = Get-Location
+
 $DifyDir = "$PSScriptRoot\..\dify"
 
 Write-Host "=== 房树人 AI 分析工具 - Dify 部署脚本 ===" -ForegroundColor Cyan
@@ -8,6 +10,21 @@ Write-Host "=== 房树人 AI 分析工具 - Dify 部署脚本 ===" -ForegroundCo
 # 检查 Docker
 if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
     Write-Error "Docker 未安装，请先安装 Docker Desktop: https://www.docker.com/products/docker-desktop"
+    exit 1
+}
+
+# 检查 Docker 守护进程
+Write-Host "正在检查 Docker 守护进程..." -ForegroundColor Yellow
+try {
+    docker info > $null 2>&1
+} catch {
+    Write-Error "Docker 守护进程未运行，请先启动 Docker Desktop"
+    exit 1
+}
+
+# 检查 Git
+if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
+    Write-Error "Git 未安装，请先安装 Git: https://git-scm.com/download/win"
     exit 1
 }
 
@@ -23,6 +40,13 @@ if (-not (Test-Path $DifyDir)) {
 Write-Host "正在启动 Dify (docker compose up -d)..." -ForegroundColor Yellow
 Set-Location "$DifyDir\docker"
 docker compose up -d
+if ($LASTEXITCODE -ne 0) {
+    Write-Error "Dify 启动失败，请检查 Docker 日志"
+    exit 1
+}
+
+# 恢复原始路径
+Set-Location $OriginalLocation
 
 Write-Host "=== Dify 部署完成 ===" -ForegroundColor Green
 Write-Host "请等待约 1-2 分钟让服务启动完全" -ForegroundColor Yellow

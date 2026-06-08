@@ -21,6 +21,7 @@
 
 ### 5. 运行前端
 直接双击打开 `frontend/index.html`，或部署到任意静态服务器。
+> 提示：推荐使用 VS Code Live Server 或 `npx serve frontend` 启动，避免 `file://` 协议的 CORS 限制。
 
 ## 项目结构
 - `frontend/` — 极简前端网页
@@ -33,3 +34,7 @@
 - Dify (Docker) — AI 编排与 RAG
 - Kimi 2.6 (Moonshot AI) — 大语言模型
 - HTML5 + JavaScript — 前端
+
+## 版本说明
+- 当前适配 Dify 最新主分支（持续更新中）
+- 如遇到 UI 差异，请参考 Dify 官方文档: https://docs.dify.ai
