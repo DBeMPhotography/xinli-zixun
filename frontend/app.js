@@ -14,6 +14,7 @@ const apiUrlInput = document.getElementById('api-url');
 const apiKeyInput = document.getElementById('api-key');
 
 let currentFile = null;
+let currentBase64 = null;
 
 // 点击上传区域触发文件选择
 uploadArea.addEventListener('click', () => fileInput.click());
@@ -38,8 +39,9 @@ uploadArea.addEventListener('drop', (e) => {
     uploadArea.classList.remove('dragover');
     if (e.dataTransfer.files && e.dataTransfer.files[0]) {
         const file = e.dataTransfer.files[0];
-        if (!file.type.startsWith('image/')) {
-            showError('请上传图片文件（JPG 或 PNG）');
+        const validTypes = ['image/jpeg', 'image/png', 'image/jpg'];
+        if (!validTypes.includes(file.type)) {
+            showError('仅支持 JPG、PNG 格式的图片');
             return;
         }
         handleFile(file);
@@ -64,6 +66,7 @@ function handleFile(file) {
     reader.onload = (e) => {
         previewImg.src = e.target.result;
         previewImg.style.display = 'block';
+        currentBase64 = e.target.result;
     };
     reader.readAsDataURL(file);
     analyzeBtn.disabled = false;
@@ -86,11 +89,12 @@ analyzeBtn.addEventListener('click', async () => {
     progressArea.style.display = 'block';
     reportArea.style.display = 'none';
     hideError();
+    updateProgress(0, '准备分析...');
     updateProgress(10, '正在上传图片...');
 
     try {
         // 将图片转为 Base64
-        const base64Image = await fileToBase64(currentFile);
+        const base64Image = currentBase64 || await fileToBase64(currentFile);
 
         updateProgress(20, 'Agent 1/5: 视觉描述分析中...');
 
@@ -137,82 +141,88 @@ function fileToBase64(file) {
 }
 
 async function handleStream(response) {
-    const reader = response.body.getReader();
-    const decoder = new TextDecoder();
-    let buffer = '';
-    let fullReport = '';
+    try {
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        let fullReport = '';
 
-    // 模拟进度（因为 Dify 流式输出不一定返回中间 Agent 进度）
-    const progressStages = [
-        { pct: 30, text: 'Agent 2/5: 特征提取中...' },
-        { pct: 50, text: 'Agent 3/5: 分项心理分析中...' },
-        { pct: 70, text: 'Agent 4/5: 综合报告生成中...' },
-        { pct: 85, text: 'Agent 5/5: 审核中...' }
-    ];
-    let stageIndex = 0;
+        // 模拟进度（因为 Dify 流式输出不一定返回中间 Agent 进度）
+        const progressStages = [
+            { pct: 30, text: 'Agent 2/5: 特征提取中...' },
+            { pct: 50, text: 'Agent 3/5: 分项心理分析中...' },
+            { pct: 70, text: 'Agent 4/5: 综合报告生成中...' },
+            { pct: 85, text: 'Agent 5/5: 审核中...' }
+        ];
+        let stageIndex = 0;
 
-    while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
+        while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
 
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split('\n');
-        buffer = lines.pop(); // 保留最后一行（可能不完整）
+            buffer += decoder.decode(value, { stream: true });
+            const lines = buffer.split('\n');
+            buffer = lines.pop(); // 保留最后一行（可能不完整）
 
-        for (const line of lines) {
-            const trimmed = line.trim();
-            if (!trimmed || !trimmed.startsWith('data:')) continue;
+            for (const line of lines) {
+                const trimmed = line.trim();
+                if (!trimmed || !trimmed.startsWith('data:')) continue;
 
-            const jsonStr = trimmed.slice(5).trim();
-            if (jsonStr === '[DONE]') continue;
+                const jsonStr = trimmed.slice(5).trim();
+                if (jsonStr === '[DONE]') continue;
 
-            try {
-                const data = JSON.parse(jsonStr);
+                try {
+                    const data = JSON.parse(jsonStr);
 
-                // 更新进度（基于时间或事件模拟）
-                if (stageIndex < progressStages.length) {
-                    updateProgress(
-                        progressStages[stageIndex].pct,
-                        progressStages[stageIndex].text
-                    );
-                    stageIndex++;
+                    // 更新进度（基于时间或事件模拟）
+                    if (stageIndex < progressStages.length) {
+                        updateProgress(
+                            progressStages[stageIndex].pct,
+                            progressStages[stageIndex].text
+                        );
+                        stageIndex++;
+                    }
+
+                    // 提取最终报告内容
+                    if (data.event === 'workflow_finished' && data.data && data.data.outputs) {
+                        fullReport = data.data.outputs.final_report || data.data.outputs.report || '';
+                    }
+
+                } catch (e) {
+                    // 忽略解析失败的行
                 }
-
-                // 提取最终报告内容
-                if (data.event === 'workflow_finished' && data.data && data.data.outputs) {
-                    fullReport = data.data.outputs.final_report || data.data.outputs.report || '';
-                }
-
-            } catch (e) {
-                // 忽略解析失败的行
             }
         }
-    }
 
-    // 处理剩余缓冲区
-    if (buffer.trim()) {
-        const trimmed = buffer.trim();
-        if (trimmed.startsWith('data:')) {
-            const jsonStr = trimmed.slice(5).trim();
-            try {
-                const data = JSON.parse(jsonStr);
-                if (data.event === 'workflow_finished' && data.data && data.data.outputs) {
-                    fullReport = data.data.outputs.final_report || data.data.outputs.report || '';
-                }
-            } catch (e) {}
+        // 处理剩余缓冲区
+        if (buffer.trim()) {
+            const trimmed = buffer.trim();
+            if (trimmed.startsWith('data:')) {
+                const jsonStr = trimmed.slice(5).trim();
+                try {
+                    const data = JSON.parse(jsonStr);
+                    if (data.event === 'workflow_finished' && data.data && data.data.outputs) {
+                        fullReport = data.data.outputs.final_report || data.data.outputs.report || '';
+                    }
+                } catch (e) {}
+            }
         }
+
+        updateProgress(100, '分析完成！');
+
+        if (fullReport) {
+            const rawHtml = marked.parse(fullReport);
+            reportContent.innerHTML = DOMPurify.sanitize(rawHtml);
+            reportArea.style.display = 'block';
+        } else {
+            showError('未能获取到分析报告，请检查 Dify Workflow 输出配置');
+        }
+
+        analyzeBtn.disabled = false;
+    } catch (streamErr) {
+        showError('读取分析结果时出错: ' + streamErr.message);
+        analyzeBtn.disabled = false;
     }
-
-    updateProgress(100, '分析完成！');
-
-    if (fullReport) {
-        reportContent.innerHTML = marked.parse(fullReport);
-        reportArea.style.display = 'block';
-    } else {
-        showError('未能获取到分析报告，请检查 Dify Workflow 输出配置');
-    }
-
-    analyzeBtn.disabled = false;
 }
 
 function updateProgress(percent, text) {
