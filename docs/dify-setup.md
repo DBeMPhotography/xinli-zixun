@@ -130,7 +130,7 @@
 
 ---
 
-## Step 7: 配置前端
+## Step 6: 配置前端
 
 1. 打开 `frontend/index.html`
 2. 在 "Dify API 地址" 输入框中填入 Step 5 复制的 API Endpoint URL
@@ -141,7 +141,7 @@
 
 ---
 
-## Step 6: 测试 Workflow
+## Step 7: 测试 Workflow
 
 1. 在 Dify 的 "探索" 或 "运行" 页面，直接上传一张房树人测试图片
 2. 观察 Workflow 执行过程和最终输出
