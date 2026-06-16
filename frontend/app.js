@@ -107,7 +107,7 @@ analyzeBtn.addEventListener('click', async () => {
             },
             body: JSON.stringify({
                 inputs: {
-                    htp_image: base64Image
+                    pic: base64Image
                 },
                 response_mode: 'streaming', // 流式输出，可实时获取进度
                 user: 'htp-analyzer-frontend'
@@ -183,9 +183,23 @@ async function handleStream(response) {
                         stageIndex++;
                     }
 
-                    // 提取最终报告内容
+                    // 提取最终报告内容（兼容多种字段名）
                     if (data.event === 'workflow_finished' && data.data && data.data.outputs) {
-                        fullReport = data.data.outputs.final_report || data.data.outputs.report || '';
+                        const outs = data.data.outputs;
+                        console.log('[DEBUG] workflow_finished outputs:', outs);
+                        // 优先尝试常见字段名
+                        fullReport = outs.final_report || outs.report || outs.text || outs.answer || outs.result || '';
+                        // 如果还是空，遍历 outputs 找第一个字符串值
+                        if (!fullReport) {
+                            for (const key of Object.keys(outs)) {
+                                const val = outs[key];
+                                if (typeof val === 'string' && val.length > 50) {
+                                    fullReport = val;
+                                    console.log('[DEBUG] 从字段', key, '提取到报告');
+                                    break;
+                                }
+                            }
+                        }
                     }
 
                 } catch (e) {
@@ -202,7 +216,19 @@ async function handleStream(response) {
                 try {
                     const data = JSON.parse(jsonStr);
                     if (data.event === 'workflow_finished' && data.data && data.data.outputs) {
-                        fullReport = data.data.outputs.final_report || data.data.outputs.report || '';
+                        const outs = data.data.outputs;
+                        console.log('[DEBUG] workflow_finished outputs (buffer):', outs);
+                        fullReport = outs.final_report || outs.report || outs.text || outs.answer || outs.result || '';
+                        if (!fullReport) {
+                            for (const key of Object.keys(outs)) {
+                                const val = outs[key];
+                                if (typeof val === 'string' && val.length > 50) {
+                                    fullReport = val;
+                                    console.log('[DEBUG] 从字段', key, '提取到报告');
+                                    break;
+                                }
+                            }
+                        }
                     }
                 } catch (e) {}
             }
