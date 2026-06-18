@@ -411,6 +411,13 @@ async function handleStream(response) {
                             if (data.data.status) {
                                 debug('Workflow 状态', data.data.status);
                             }
+                            // 打印错误信息（关键排查依据）
+                            if (data.data.error) {
+                                debug('❌ Workflow 错误详情', data.data.error);
+                            }
+                            if (data.data.exceptions_count > 0) {
+                                debug('⚠ 异常计数', data.data.exceptions_count);
+                            }
 
                             if (data.data.outputs) {
                                 const raw = extractReportFromOutputs(data.data.outputs);
@@ -437,11 +444,28 @@ async function handleStream(response) {
                         }
                     }
 
-                    if (data.event === 'node_finished' && data.data && eventCount <= 20) {
-                        debug('节点完成', {
+                    if (data.event === 'node_finished' && data.data) {
+                        const nodeInfo = {
                             title: data.data.title,
-                            outputsKeys: data.data.outputs ? Object.keys(data.data.outputs) : []
-                        });
+                            nodeType: data.data.node_type,
+                            status: data.data.status || 'unknown',
+                            outputsKeys: data.data.outputs ? Object.keys(data.data.outputs) : [],
+                            inputsTruncated: data.data.inputs_truncated || false
+                        };
+                        // 节点失败时打印错误
+                        if (data.data.status === 'failed' || data.data.error) {
+                            nodeInfo.error = data.data.error;
+                            debug('❌ 节点执行失败', nodeInfo);
+                        } else if (eventCount <= 20) {
+                            debug('节点完成', nodeInfo);
+                        }
+                        // 检查是否有输入截断（大文件可能被截断）
+                        if (data.data.inputs_truncated) {
+                            debug('⚠ 输入被截断', {
+                                title: data.data.title,
+                                inputsTruncated: data.data.inputs_truncated
+                            });
+                        }
                     }
 
                 } catch (e) {
