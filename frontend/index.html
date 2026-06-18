@@ -4,181 +4,398 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>房树人 AI 辅助分析工具</title>
+    <!-- Markdown 渲染 -->
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/dompurify@3.0.6/dist/purify.min.js"></script>
+    <!-- XSS 防护 -->
+    <script src="https://cdn.jsdelivr.net/npm/dompurify@3.0.6/dist/purify.min.js"></script>
     <style>
+        :root {
+            --primary: #2c5f8a;
+            --primary-light: #3a7bbf;
+            --bg: #f0f2f5;
+            --card-bg: #ffffff;
+            --text: #333333;
+            --text-secondary: #666666;
+            --border: #e0e4e8;
+            --accent: #e8f4fd;
+            --warning: #fff3cd;
+            --error: #fdecea;
+            --error-text: #c0392b;
+            --success: #eaf7ea;
+        }
+
         * { box-sizing: border-box; margin: 0; padding: 0; }
+
         body {
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-            background: #f5f7fa;
-            color: #333;
-            line-height: 1.6;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            line-height: 1.7;
             padding: 20px;
         }
+
         .container {
-            max-width: 800px;
+            max-width: 900px;
             margin: 0 auto;
         }
-        h1 {
+
+        /* ====== 头部 ====== */
+        .header {
             text-align: center;
-            color: #2c3e50;
-            margin-bottom: 8px;
+            margin-bottom: 24px;
         }
-        .subtitle {
-            text-align: center;
-            color: #7f8c8d;
+        .header h1 {
+            font-size: 28px;
+            color: var(--primary);
+            margin-bottom: 4px;
+        }
+        .header .subtitle {
+            color: var(--text-secondary);
             font-size: 14px;
-            margin-bottom: 30px;
         }
+
+        /* ====== 配置区 ====== */
+        .config-area {
+            background: var(--card-bg);
+            border-radius: 12px;
+            padding: 20px;
+            margin-bottom: 16px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+        }
+        .config-area label {
+            display: block;
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--text-secondary);
+            margin-bottom: 4px;
+        }
+        .config-area input {
+            width: 100%;
+            padding: 10px 12px;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            font-size: 14px;
+            margin-bottom: 12px;
+            transition: border-color 0.2s;
+        }
+        .config-area input:focus {
+            outline: none;
+            border-color: var(--primary-light);
+            box-shadow: 0 0 0 3px rgba(58,123,191,0.1);
+        }
+        .config-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+        }
+
+        /* ====== 上传区 ====== */
         .upload-area {
-            border: 2px dashed #bdc3c7;
+            border: 2px dashed #c0c8d0;
             border-radius: 12px;
             padding: 40px;
             text-align: center;
-            background: #fff;
+            background: var(--card-bg);
             cursor: pointer;
-            transition: border-color 0.3s, background 0.3s;
+            transition: all 0.3s;
+            margin-bottom: 16px;
         }
         .upload-area:hover, .upload-area.dragover {
-            border-color: #3498db;
-            background: #f0f8ff;
+            border-color: var(--primary-light);
+            background: #f5f9fd;
         }
         .upload-area input[type="file"] { display: none; }
-        .upload-icon { font-size: 48px; margin-bottom: 10px; }
-        .upload-text { color: #7f8c8d; font-size: 16px; }
-        .upload-hint { color: #95a5a6; font-size: 12px; margin-top: 8px; }
+        .upload-icon { font-size: 48px; margin-bottom: 8px; }
+        .upload-text { color: var(--text-secondary); font-size: 16px; }
+        .upload-hint { color: #99a2ad; font-size: 12px; margin-top: 6px; }
+        .preview-container { margin-top: 12px; text-align: center; }
         .preview-img {
             max-width: 100%;
             max-height: 300px;
             border-radius: 8px;
-            margin-top: 15px;
+            border: 1px solid var(--border);
             display: none;
+            margin: 0 auto;
         }
+        .image-info {
+            display: none;
+            margin-top: 8px;
+            font-size: 12px;
+            color: var(--text-secondary);
+        }
+        .image-info.visible { display: block; }
+
+        /* ====== 按钮 ====== */
         .btn {
             display: block;
             width: 100%;
             padding: 14px;
-            margin-top: 20px;
             font-size: 16px;
+            font-weight: 600;
             color: #fff;
-            background: #3498db;
+            background: var(--primary-light);
             border: none;
-            border-radius: 8px;
+            border-radius: 10px;
             cursor: pointer;
-            transition: background 0.3s;
+            transition: background 0.2s, transform 0.1s;
+            margin-bottom: 16px;
         }
-        .btn:hover { background: #2980b9; }
-        .btn:disabled { background: #bdc3c7; cursor: not-allowed; }
+        .btn:hover { background: var(--primary); }
+        .btn:active { transform: scale(0.99); }
+        .btn:disabled { background: #bcc6d0; cursor: not-allowed; transform: none; }
+
+        /* ====== 进度条 ====== */
         .progress-area {
-            margin-top: 20px;
-            padding: 20px;
-            background: #fff;
+            padding: 24px;
+            background: var(--card-bg);
             border-radius: 12px;
             display: none;
+            margin-bottom: 16px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.06);
         }
         .progress-bar {
             width: 100%;
-            height: 8px;
-            background: #ecf0f1;
-            border-radius: 4px;
+            height: 10px;
+            background: #e8ecf0;
+            border-radius: 5px;
             overflow: hidden;
             margin-bottom: 10px;
         }
         .progress-fill {
             height: 100%;
-            background: #3498db;
+            background: linear-gradient(90deg, var(--primary-light), #5ba0d9);
             width: 0%;
-            transition: width 0.5s;
+            border-radius: 5px;
+            transition: width 0.6s ease;
         }
-        .progress-text { color: #7f8c8d; font-size: 14px; }
+        .progress-text { color: var(--text-secondary); font-size: 14px; }
+
+        /* ====== 错误信息 ====== */
+        .error-msg {
+            margin-bottom: 16px;
+            padding: 16px;
+            background: var(--error);
+            color: var(--error-text);
+            border-radius: 10px;
+            display: none;
+            font-size: 14px;
+            white-space: pre-line;
+            border-left: 4px solid var(--error-text);
+        }
+
+        /* ====== 报告区 ====== */
         .report-area {
-            margin-top: 20px;
-            padding: 30px;
-            background: #fff;
+            padding: 0;
+            background: var(--card-bg);
             border-radius: 12px;
             display: none;
+            margin-bottom: 16px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+            overflow: hidden;
         }
-        .report-area h2 {
-            color: #2c3e50;
-            border-bottom: 2px solid #3498db;
-            padding-bottom: 8px;
-            margin-bottom: 20px;
+        .report-header {
+            background: var(--primary);
+            color: #fff;
+            padding: 20px 30px;
         }
-        .report-content { color: #444; }
-        .report-content h1, .report-content h2, .report-content h3 {
-            color: #2c3e50;
-            margin: 20px 0 10px;
+        .report-header h2 {
+            font-size: 20px;
+            margin: 0;
+            font-weight: 600;
         }
-        .report-content p { margin-bottom: 10px; }
+        .report-header .report-meta {
+            font-size: 12px;
+            opacity: 0.8;
+            margin-top: 4px;
+        }
+        .report-content {
+            padding: 30px;
+            color: #444;
+        }
+
+        /* ====== 报告内容样式 ====== */
+        .report-content h1 {
+            font-size: 22px;
+            color: var(--primary);
+            text-align: center;
+            margin-bottom: 24px;
+            padding-bottom: 16px;
+            border-bottom: 2px solid var(--border);
+        }
+        .report-content h2 {
+            font-size: 18px;
+            color: var(--primary);
+            margin: 28px 0 12px;
+            padding-left: 12px;
+            border-left: 4px solid var(--primary-light);
+        }
+        .report-content h3 {
+            font-size: 15px;
+            color: #555;
+            margin: 16px 0 8px;
+        }
+        .report-content p {
+            margin-bottom: 12px;
+            text-align: justify;
+        }
         .report-content ul, .report-content ol {
-            margin-left: 20px;
-            margin-bottom: 10px;
+            margin: 8px 0 12px 20px;
         }
-        .report-content hr { margin: 20px 0; border: none; border-top: 1px solid #ecf0f1; }
-        .error-msg {
-            margin-top: 20px;
-            padding: 15px;
-            background: #fdecea;
-            color: #c0392b;
-            border-radius: 8px;
-            display: none;
+        .report-content li {
+            margin-bottom: 6px;
         }
-        .config-area {
-            margin-bottom: 20px;
-            padding: 15px;
-            background: #fff;
-            border-radius: 8px;
+        .report-content hr {
+            margin: 24px 0;
+            border: none;
+            border-top: 1px solid var(--border);
         }
-        .config-area label {
-            display: block;
-            font-size: 13px;
-            color: #7f8c8d;
-            margin-bottom: 5px;
+        .report-content blockquote {
+            margin: 12px 0;
+            padding: 12px 16px;
+            background: var(--accent);
+            border-left: 4px solid var(--primary-light);
+            border-radius: 0 8px 8px 0;
+            color: #555;
         }
-        .config-area input {
+        .report-content strong {
+            color: #333;
+        }
+        .report-content table {
             width: 100%;
-            padding: 10px;
-            border: 1px solid #ddd;
-            border-radius: 6px;
+            border-collapse: collapse;
+            margin: 12px 0;
             font-size: 14px;
         }
+        .report-content th, .report-content td {
+            border: 1px solid var(--border);
+            padding: 8px 12px;
+            text-align: left;
+        }
+        .report-content th {
+            background: #f5f7fa;
+            font-weight: 600;
+        }
+
+        /* 免责声明样式 */
+        .disclaimer-box {
+            margin-top: 24px;
+            padding: 14px 18px;
+            background: var(--warning);
+            border-radius: 8px;
+            font-size: 13px;
+            color: #856404;
+            border: 1px solid #ffc107;
+        }
+
+        /* ====== 调试面板 ====== */
+        .debug-toggle {
+            text-align: center;
+            margin-bottom: 8px;
+        }
+        .debug-toggle button {
+            background: none;
+            border: 1px solid var(--border);
+            padding: 6px 16px;
+            border-radius: 20px;
+            font-size: 12px;
+            color: var(--text-secondary);
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .debug-toggle button:hover {
+            background: #f0f0f0;
+        }
+        .debug-panel {
+            background: #1e1e1e;
+            color: #d4d4d4;
+            border-radius: 10px;
+            padding: 16px;
+            margin-bottom: 16px;
+            display: none;
+            font-family: "Cascadia Code", "Fira Code", "Consolas", monospace;
+            font-size: 12px;
+            line-height: 1.5;
+            max-height: 400px;
+            overflow-y: auto;
+            white-space: pre-wrap;
+            word-break: break-all;
+        }
+        .debug-panel.visible { display: block; }
     </style>
 </head>
 <body>
     <div class="container">
-        <h1>🏠🌳👤 房树人 AI 辅助分析工具</h1>
-        <p class="subtitle">上传房树人测验图片，获取 AI 辅助分析报告</p>
-
-        <div class="config-area">
-            <label for="api-url">Dify API 地址</label>
-            <input type="text" id="api-url" placeholder="http://localhost/v1/workflows/run" value="">
-            <label for="api-key" style="margin-top:10px">API Key</label>
-            <input type="password" id="api-key" placeholder="从 Dify 应用概览页复制 API Key">
+        <!-- 头部 -->
+        <div class="header">
+            <h1>🏠🌳👤 房树人 AI 辅助分析工具</h1>
+            <p class="subtitle">上传房树人测验图片，获取 AI 辅助分析报告</p>
         </div>
 
+        <!-- 配置区 -->
+        <div class="config-area">
+            <div class="config-row">
+                <div>
+                    <label for="api-url">Dify API 地址</label>
+                    <input type="text" id="api-url" placeholder="http://localhost/v1/workflows/run" value="">
+                </div>
+                <div>
+                    <label for="api-key">API Key</label>
+                    <input type="password" id="api-key" placeholder="从 Dify 应用概览页复制 API Key">
+                </div>
+            </div>
+        </div>
+
+        <!-- 上传区 -->
         <div class="upload-area" id="uploadArea">
             <input type="file" id="fileInput" accept="image/jpeg,image/png,image/jpg">
             <div class="upload-icon">📤</div>
             <div class="upload-text">点击上传或拖放房树人图片</div>
             <div class="upload-hint">支持 JPG、PNG 格式，建议不超过 10MB</div>
-            <img class="preview-img" id="previewImg" alt="预览">
+            <div class="preview-container">
+                <img class="preview-img" id="previewImg" alt="预览">
+                <div class="image-info" id="imageInfo"></div>
+            </div>
         </div>
 
-        <button class="btn" id="analyzeBtn" disabled>开始分析</button>
+        <!-- 分析按钮 -->
+        <button class="btn" id="analyzeBtn" disabled>🔍 开始分析</button>
 
+        <!-- 进度条 -->
         <div class="progress-area" id="progressArea">
             <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
             <div class="progress-text" id="progressText">准备分析...</div>
         </div>
 
+        <!-- 错误信息 -->
         <div class="error-msg" id="errorMsg"></div>
 
+        <!-- 分析报告 -->
         <div class="report-area" id="reportArea">
-            <h2>📋 分析报告</h2>
+            <div class="report-header">
+                <h2>📋 房树人（HTP）测验 AI 辅助分析报告</h2>
+                <div class="report-meta" id="reportMeta"></div>
+            </div>
             <div class="report-content" id="reportContent"></div>
+        </div>
+
+        <!-- 调试面板 -->
+        <div class="debug-toggle">
+            <button id="debugToggle">🔧 调试面板</button>
+        </div>
+        <div class="debug-panel" id="debugPanel">
+            <div id="debugLog">调试日志将显示在这里...
+（分析完成后可查看完整的数据流信息）</div>
         </div>
     </div>
 
     <script src="app.js"></script>
+    <script>
+        // 调试面板开关
+        document.getElementById('debugToggle').addEventListener('click', function() {
+            const panel = document.getElementById('debugPanel');
+            panel.classList.toggle('visible');
+            this.textContent = panel.classList.contains('visible') ? '🔧 隐藏调试面板' : '🔧 调试面板';
+        });
+    </script>
 </body>
 </html>

@@ -55,9 +55,25 @@
 ### 4.2 各节点配置
 
 #### 开始节点
-- 变量名：`htp_image`
-- 类型：`图片 (Image)`
-- 允许用户上传图片
+- 变量名：`htp_image` ⚠️ **必须与前端 `inputs` 中的字段名完全一致**
+- 类型：**`单文件 (File)`** — 前端通过 Dify 文件上传 API (`POST /v1/files/upload`) 上传图片后，传递文件 ID 引用
+- 支持的文件类型：勾选 `图片 (Image)` — JPG、PNG、GIF、WEBP、SVG
+
+> **为什么是 File 而不是 Text？**
+>
+> 如果选 Text，模型收到的是 Base64 文本字符串，视觉模型无法"看到"图片。选 File 类型后 Dify 会将图片以正确的格式传递给 LLM 节点，视觉模型才能识别画面内容。
+>
+> **前端的工作流程：**
+> 1. 前端调用 `POST /v1/files/upload`（multipart/form-data），上传原始图片文件
+> 2. 获取返回的 `file_id`
+> 3. 调用 `POST /v1/workflows/run`，在 `inputs.htp_image` 中传入：
+>    ```json
+>    {
+>      "type": "image",
+>      "transfer_method": "local_file",
+>      "upload_file_id": "<步骤2获取的file_id>"
+>    }
+>    ```
 
 #### Agent 1: 视觉描述
 - 节点类型：LLM
@@ -115,8 +131,17 @@
 - 输出变量：`final_report`
 
 #### 结束节点
-- 输出变量：`final_report`
+- 输出变量名：`final_report` ⚠️ **变量名必须与前端 `app.js` 中 `extractReportFromOutputs` 函数预期的字段名匹配**
+- 变量值：选择 Agent 5（审核）的输出变量（即 Agent 5 的 `final_report`）
 - 以 Markdown 格式返回给前端
+
+> ⚠️ **常见配置错误**：如果结束节点没有添加输出变量，或者变量名不匹配（如配置了 `output` 而前端期望 `final_report`），前端将提示"未能获取到分析报告"。
+>
+> **验证方法**：
+> 1. 在 Dify Workflow 编辑器中，点击"结束"节点
+> 2. 确认"输出变量"区域至少有一个变量
+> 3. 变量名建议使用 `final_report`（前端优先查找此字段）
+> 4. 运行 `.\scripts\test-dify-api.ps1 -ApiUrl "你的API地址" -ApiKey "你的Key"` 诊断脚本，查看实际 outputs 字段名
 
 ---
 
@@ -141,11 +166,31 @@
 
 ---
 
-## Step 7: 测试 Workflow
+## Step 7: 验证 Dify 配置
 
+### 7.1 使用诊断脚本（推荐）
+```powershell
+.\scripts\test-dify-api.ps1 -ApiUrl "http://localhost/v1/workflows/run" -ApiKey "app-xxxx"
+```
+该脚本会自动检查：
+- Dify 服务是否在线
+- API Key 是否有效
+- Workflow 执行状态
+- **outputs 字段名是否正确**（是否包含 `final_report`）
+- **是否包含 `<think>` 思考标签**
+
+### 7.2 在 Dify 中手动测试
 1. 在 Dify 的 "探索" 或 "运行" 页面，直接上传一张房树人测试图片
 2. 观察 Workflow 执行过程和最终输出
 3. 检查输出格式是否符合预期（Markdown 报告）
+
+### 7.3 前端调试面板
+打开 `frontend/index.html`，点击页面底部的 "🔧 调试面板"，可以看到：
+- 图片传输信息（文件名、大小、Base64 长度）
+- API 请求体结构
+- 所有 SSE 事件的类型
+- `workflow_finished` 中的 outputs 字段列表
+- 报告提取和 `<think>` 过滤过程
 
 ---
 
@@ -153,10 +198,13 @@
 
 | 问题 | 可能原因 | 解决 |
 |------|----------|------|
+| **前端提示"未能获取到分析报告"** | ① 结束节点未配置输出变量 ② 输出变量名与前端不匹配 ③ 开始节点输入变量名不匹配 ④ 开始节点类型不是"File" | **优先运行诊断脚本**：`powershell .\scripts\test-dify-api.ps1`。检查：① 结束节点是否添加了输出变量 ② 变量名是否为 `final_report` ③ 开始节点变量名是否为 `htp_image`，类型是否为"单文件(File)"
+| 模型输出包含冗长思考过程 | Kimi K2 等模型会在 `<think>` 标签中输出推理过程 | 前端已内置 `<think>` 标签过滤（`app.js` 中的 `stripThinkTags` 函数）。也可在提示词中加"禁止输出思考过程，直接输出最终结果" |
 | 模型返回超时 | 图片太大或模型响应慢 | 缩小图片尺寸（建议不超过 2MB），或在节点设置中增加超时时间 |
 | 知识库检索为空 | 资料未索引完成或查询不匹配 | 检查知识库索引状态，尝试调整检索 Top-K 值 |
 | 输出格式混乱 | 提示词中的格式约束不够强 | 在提示词中增加 "必须严格按照以下格式输出" 等强制指令 |
 | Workflow 中断 | 某节点输出为空或异常 | 检查上游节点的输出变量是否正确传递。在 Dify 中，点击 Workflow 运行后各节点下方的 "查看日志" 或眼睛图标，查看每个节点的实际输入输出。 |
+| **前端图片未正确传递到后端** | ① 文件上传 API 失败 ② inputs 字段名不匹配 ③ 开始节点类型不是 File | 打开前端调试面板（点击"🔧 调试面板"），查看：① "文件上传成功"日志中是否有 `fileId` ② "启动 Workflow"日志中 `inputsKeys` 是否为 `["htp_image"]` ③ `transferMethod` 是否为 `local_file` |
 
 ---
 
